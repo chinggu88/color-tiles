@@ -208,3 +208,19 @@ test('자리를 비운 사이 시작해도 돌아오면 이어서 한다', async
   const b2 = await s.open({ t: 'join', resume: true, code: b.me.code, token: b.me.token });
   assert.equal((await b2.wait('start')).boards.all.length, 345);
 });
+
+test('게임 중 끊긴 사람 강퇴, 끊긴 방장은 넘어간다', async t => {
+  const s = await setup(t, { hostGrace: 50 });
+  const [a, b, c] = await fill(s, 3);
+  a.send({ t: 'start' });
+  await c.wait('start');
+  a.send({ t: 'kick', id: b.me.id });
+  await sleep(50);
+  assert.equal(s.server.rooms.get(a.me.code).players.length, 3);
+  b.ws.close();
+  await a.wait('room', m => m.players.some(p => !p.online));
+  a.send({ t: 'kick', id: b.me.id });
+  await c.wait('room', m => m.state === 'play' && m.players.length === 2);
+  a.ws.close();
+  await c.wait('room', m => m.host === c.me.id);
+});

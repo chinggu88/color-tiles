@@ -141,9 +141,9 @@ function drawLobby() {
       const li = row('li', '', [['span', 'name', p.name], ['span', 'tag', [p.id === me && '나', p.id === room.host && '방장', p.bot, !p.online && '자리 비움'].filter(Boolean).join(', ')]]);
       if (host && (p.bot || !p.online)) {
         const x = row('button', 'x', []);
-        x.textContent = '빼기';
-        x.setAttribute('aria-label', `${p.name} 빼기`);
-        x.onclick = () => send({ t: 'removeBot', id: p.id });
+        x.textContent = p.bot ? '빼기' : '강퇴';
+        x.setAttribute('aria-label', `${p.name} ${x.textContent}`);
+        x.onclick = () => send({ t: p.bot ? 'removeBot' : 'kick', id: p.id });
         li.append(x);
       }
       return li;
@@ -160,6 +160,23 @@ function drawLobby() {
   $('again').disabled = n < MIN_PLAYERS;
 }
 
+// 게임 중 강퇴: 잘못 누르지 않게 두 번 눌러야 한다. 점수판은 자주 다시 그려지므로 누르는 순간 처리한다.
+let kickAsk = { id: 0, until: 0 };
+function kickButton(p) {
+  const x = row('button', 'x', []), asked = kickAsk.id === p.id && Date.now() < kickAsk.until;
+  x.textContent = asked ? '한 번 더' : '강퇴';
+  x.setAttribute('aria-label', `${p.name} 강퇴${asked ? ' 확인' : ''}`);
+  const press = () => {
+    if (kickAsk.id === p.id && Date.now() < kickAsk.until) { kickAsk.id = 0; send({ t: 'kick', id: p.id }); return; }
+    kickAsk = { id: p.id, until: Date.now() + 3000 };
+    drawScores();
+    setTimeout(drawScores, 3050);
+  };
+  x.onpointerdown = press;
+  x.onclick = e => { if (!e.detail) press(); }; // 키보드
+  return x;
+}
+
 function drawScores() {
   if (!game) return;
   const list = [...room.players].sort((a, b) => b.score - a.score);
@@ -167,8 +184,9 @@ function drawScores() {
     const el = row('li', `${p.id === me ? 'me' : ''} ${p.online ? '' : 'off'}`, []);
     el.append(row('div', 'top', [['span', 'name', p.name], ['span', 'pts', p.score]]));
     const tag = !p.online ? '자리 비움' : game.mode === 'race' && p.done ? WHY[p.done] : '';
-    el.append(row('span', 'tag', [['span', '', tag]]));
+    el.append(row('span', p.online ? 'tag' : 'tag away', [['span', '', tag]]));
     if (!tag) el.lastChild.remove();
+    else if (!p.online && room.host === me) el.lastChild.append(kickButton(p));
     if (game.mode === 'race' && p.id !== me && game.boards[p.id]) {
       const c = document.createElement('canvas');
       c.width = COLS * 8; c.height = ROWS * 8;
@@ -187,6 +205,9 @@ const pos = i => { const x = i % COLS, y = Math.floor(i / COLS); return turned ?
 
 function layout() {
   if (!game) return;
+  // 판 도중에 사람이 줄어도 보드가 움직이지 않게 점수판 높이를 잡아 둔다
+  $('scores').style.minHeight = '';
+  $('scores').style.minHeight = `${$('scores').scrollHeight}px`;
   const wide = canvas.closest('.field').clientWidth;
   turned = wide < 560 && innerHeight > innerWidth;
   const [w, h] = turned ? [ROWS, COLS] : [COLS, ROWS];

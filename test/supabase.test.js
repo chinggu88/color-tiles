@@ -133,10 +133,25 @@ test('자리를 비운 사이 시작해도 빠지지 않고, 돌아오면 이어
   assert.equal((await c.send({ t: 'sync' })).state.room.players[1].online, true);
 });
 
-test('방장은 자리를 비운 사람만 뺄 수 있다', async () => {
+test('강퇴: 방장만, 자리를 비운 사람만, 게임 중에도', async () => {
+  const { db, call } = await openDb(FAST);
+  const [a, b, c] = await fill(call, 3);
+  await a.send({ t: 'start' });
+  assert.deepEqual((await a.send({ t: 'kick', id: b.id })).events, []); // 접속 중이면 안 된다
+  await db.exec('update ct.players set online = false where id = 2');
+  assert.deepEqual((await c.send({ t: 'kick', id: b.id })).events, []); // 방장이 아니면 안 된다
+  const room = pick(await a.send({ t: 'kick', id: b.id }), 'room');
+  assert.deepEqual(room.players.map(p => p.name), ['P1', 'P3']);
+  assert.equal(room.state, 'play');
+  assert.ok((await b.send({ t: 'sync' })).gone);
+});
+
+test('방장이 1분 넘게 비우면 방장이 넘어간다', async () => {
   const { db, call } = await openDb();
   const [a, b] = await fill(call, 2);
-  assert.deepEqual((await a.send({ t: 'removeBot', id: b.id })).events, []);
-  await db.exec('update ct.players set online = false where id = 2');
-  assert.equal(pick(await a.send({ t: 'removeBot', id: b.id }), 'room').players.length, 1);
+  await db.exec('update ct.players set seen = ct.ms() - 30000 where id = 1');
+  assert.equal(pick(await b.send({ t: 'tick' }), 'room').host, a.id);
+  await db.exec('update ct.players set seen = ct.ms() - 61000 where id = 1');
+  assert.equal(pick(await b.send({ t: 'tick' }), 'room').host, b.id);
+  assert.deepEqual((await b.send({ t: 'tick' })).events, []);
 });

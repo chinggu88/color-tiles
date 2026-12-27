@@ -72,6 +72,7 @@ export function createGameServer(options = {}) {
         else if (m.t === 'mode') room.setMode(me, m.mode);
         else if (m.t === 'addBot') room.addBot(me, m.level);
         else if (m.t === 'removeBot') room.removeBot(me, m.id);
+        else if (m.t === 'kick') room.kick(me, m.id);
         else if (m.t === 'start') room.start(me);
         else if (m.t === 'click') room.click(me, m.i);
         else if (m.t === 'leave') { leave(); conn.send({ t: 'left' }); }

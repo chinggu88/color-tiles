@@ -40,6 +40,8 @@ ol { list-style: none; margin: 0; padding: 0; }
 #members li { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px; background: #edf1f4; border-radius: 6px; font-weight: 600; min-width: 0; }
 #members li.open { background: none; border: 1px dashed var(--line); color: var(--soft); font-weight: 400; }
 .x { min-height: 32px; padding: 0 8px; margin-right: -6px; border-color: transparent; background: none; font-size: 13px; }
+#members li:has(.x) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; align-content: center; padding-block: 4px; line-height: 1.35; }
+#members li:has(.x) .x { grid-area: 1 / 2 / 3 / 3; align-self: center; }
 #bots { margin-top: 8px; }
 #bots button { flex: 1; }
 select { font: inherit; color: inherit; min-height: 44px; border: 1px solid #8995a0; border-radius: 6px; background: #fff; padding: 0 8px; }
@@ -68,10 +70,12 @@ fieldset input { accent-color: var(--ink); margin: 4px 0 0; width: 16px; height:
 #scores { display: flex; flex-direction: column; gap: 6px; }
 #scores li { background: var(--panel); border-radius: 6px; padding: 8px 12px; }
 #scores li.me { box-shadow: inset 0 0 0 2px var(--ink); }
-#scores li.off { opacity: .55; }
 #scores .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 #scores .pts { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 #scores .tag { min-height: 18px; display: block; }
+#scores .x { color: var(--red); margin: 0 0 0 4px; }
+#scores li.off { opacity: 1; }
+#scores li.off .name, #scores li.off .pts, #scores li.off canvas { opacity: .55; }
 #scores .tag:empty { display: none; }
 #scores li:has(canvas) { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 10px; align-content: center; }
 #scores li:has(canvas) .top { display: block; }
@@ -102,6 +106,12 @@ dialog button { width: 100%; margin-top: 8px; }
   #scores .name { font-size: 13px; }
   #scores .pts { font-size: 17px; }
   #scores canvas { display: none; }
+  /* 누가 끊겨도 보드가 밀리지 않게 점수판 높이를 고정하고, 점수 자리에 겹쳐 보여 준다 */
+  #scores li, #scores li:has(canvas) { position: relative; height: 34px; }
+  #scores .tag { display: none; }
+  #scores .tag.away { display: flex; align-items: center; position: absolute; inset: 2px 6px 2px auto; padding-left: 6px; background: var(--panel); }
+  #scores .away:has(.x) span { display: none; }
+  #scores .x { margin: 0; min-height: 30px; }
   #scores li:has(canvas) { display: block; }
   #scores li:has(canvas) .top { display: flex; }
 }

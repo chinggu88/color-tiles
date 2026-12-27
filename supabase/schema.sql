@@ -219,6 +219,13 @@ declare now_ms bigint := ct.ms(); out jsonb := '[]'; pid int;
 begin
   update ct.players set online = false where room = c and bot is null and online and seen < now_ms - 15000;
   if found then out := ct.sync_room(c); end if;
+  -- 방장이 1분 넘게 안 돌아오면 접속 중인 사람에게 방장을 넘긴다
+  select q.id into pid from ct.rooms r join ct.players h on h.room = c and h.id = r.host and not h.online and h.seen < now_ms - 60000
+    join ct.players q on q.room = c and q.bot is null and q.online where r.code = c order by q.id limit 1;
+  if found then
+    update ct.rooms set host = pid where code = c;
+    out := out || ct.sync_room(c);
+  end if;
   if exists (select 1 from ct.rooms where code = c and state = 'lobby') then
     for pid in select id from ct.players where room = c and bot is null and seen < now_ms - 600000 loop
       out := out || ct.drop_player(c, pid);
@@ -286,6 +293,11 @@ begin
     end if;
   elsif t = 'tick' then ev := ev || ct.sweep(c);
   elsif t = 'leave' then ev := ev || ct.drop_player(c, p.id);
+  elsif t = 'kick' then
+    -- 자리를 비운 사람은 게임 중에도 방장이 내보낼 수 있다. 접속 중인 사람은 내보낼 수 없다.
+    if p.id = r.host and exists (select 1 from ct.players where room = c and id = (m ->> 'id')::int and bot is null and not online) then
+      ev := ev || ct.drop_player(c, (m ->> 'id')::int);
+    end if;
   elsif t in ('mode', 'addBot', 'removeBot', 'start') and p.id = r.host and r.state = 'lobby' then
     if t = 'mode' and m ->> 'mode' in ('shared', 'race') then
       update ct.rooms set mode = m ->> 'mode' where code = c;
@@ -295,7 +307,7 @@ begin
       insert into ct.players (room, id, name, bot, seen) values (c, r.next_id, '컴퓨터 ' || n, m ->> 'level', now_ms);
       update ct.rooms set next_id = next_id + 1 where code = c;
       ev := ev || ct.sync_room(c);
-    elsif t = 'removeBot' and exists (select 1 from ct.players where room = c and id = (m ->> 'id')::int and (bot is not null or not online)) then
+    elsif t = 'removeBot' and exists (select 1 from ct.players where room = c and id = (m ->> 'id')::int and bot is not null) then
       ev := ev || ct.drop_player(c, (m ->> 'id')::int);
     elsif t = 'start' then
       if (select count(*) from ct.players where room = c) < 2 then

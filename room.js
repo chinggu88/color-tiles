@@ -11,8 +11,8 @@ const LOBBY_GRACE = 600_000; // 대기실에서 자리를 비워도 되는 시�
 const DUMMY = { send() {}, close() {} };
 
 export class Room {
-  constructor(code, { duration = DURATION, countdown = COUNTDOWN, board = makeBoard, botSpeed = 1, onEmpty = () => {} } = {}) {
-    Object.assign(this, { code, duration, countdown, newBoard: board, botSpeed, onEmpty });
+  constructor(code, { duration = DURATION, countdown = COUNTDOWN, board = makeBoard, botSpeed = 1, hostGrace = 60_000, onEmpty = () => {} } = {}) {
+    Object.assign(this, { code, duration, countdown, newBoard: board, botSpeed, hostGrace, onEmpty });
     this.players = [];
     this.host = null;
     this.mode = 'shared'; // shared: 한 보드 쟁탈, race: 같은 배치를 각자
@@ -40,8 +40,14 @@ export class Room {
   }
 
   removeBot(p, id) {
-    const bot = this.players.find(q => (q.bot || !q.conn) && q.id === id);
+    const bot = this.players.find(q => q.bot && q.id === id);
     if (bot && p.id === this.host && this.state === 'lobby') this.remove(bot);
+  }
+
+  // 자리를 비운 사람은 게임 중에도 방장이 내보낼 수 있다. 접속 중인 사람은 내보낼 수 없다.
+  kick(p, id) {
+    const gone = this.players.find(q => q.id === id && !q.conn);
+    if (gone && p.id === this.host) this.remove(gone);
   }
 
   // 사람이 누르는 것과 같은 click()을 거치므로 벌칙도 똑같이 받는다
@@ -79,6 +85,10 @@ export class Room {
     if (p.conn !== conn) return; // 이미 새 연결로 돌아옴
     p.conn = null;
     if (this.state === 'lobby') this.dropLater(p);
+    setTimeout(() => { // 방장이 안 돌아오면 접속 중인 사람에게 방장을 넘긴다
+      const heir = this.players.find(q => !q.bot && q.conn);
+      if (!p.conn && this.host === p.id && heir) { this.host = heir.id; this.sync(); }
+    }, this.hostGrace).unref();
     this.sync();
   }
 
