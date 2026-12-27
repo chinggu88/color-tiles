@@ -13,7 +13,21 @@ let game = null, screen = '', effects = [];
 let marks = localStorage.ctMarks === '1', sound = localStorage.ctSound !== '0';
 
 // ── 연결 ──
-// 탭마다 따로 기억해서 새로고침하면 같은 자리로 돌아간다
+// 탭마다 따로 기억해서 새로고침하면 같은 자리로 돌아간다.
+// 탭을 닫았다 링크로 다시 열어도 돌아가도록 브라우저에도 남기되, 다른 탭이 쓰는 자리는 가로채지 않는다.
+let freeSeat = null;
+function holdSeat(token) {
+  freeSeat?.();
+  navigator.locks?.request(`ct-${token}`, { ifAvailable: true }, () => new Promise(done => (freeSeat = done)));
+}
+async function reopened(invited) {
+  try {
+    const old = JSON.parse(localStorage.ctSeat);
+    if (!navigator.locks || old.code !== invited) return null;
+    const { held } = await navigator.locks.query();
+    return held.some(l => l.name === `ct-${old.token}`) ? null : old;
+  } catch { return null; }
+}
 const saved = () => { try { return JSON.parse(sessionStorage.ctSeat); } catch { return null; } };
 const { createNet } = await import(SUPABASE_URL ? './net-supabase.js' : './net-local.js');
 const net = createNet({
@@ -29,7 +43,10 @@ function enter(m) {
   net.enter(m);
 }
 function goHome() {
+  if (localStorage.ctSeat === sessionStorage.ctSeat) delete localStorage.ctSeat;
   delete sessionStorage.ctSeat;
+  freeSeat?.();
+  if (code) $('code').value = code; // 다시 들어가기 쉽게 남겨 둔다
   me = null; game = null;
   $('result').close();
   history.replaceState(null, '', location.pathname);
@@ -39,7 +56,8 @@ function goHome() {
 const on = {
   joined(m) {
     me = m.id; code = m.code;
-    sessionStorage.ctSeat = JSON.stringify({ code: m.code, token: m.token });
+    sessionStorage.ctSeat = localStorage.ctSeat = JSON.stringify({ code: m.code, token: m.token });
+    holdSeat(m.token);
     history.replaceState(null, '', `?room=${code}`);
     toast('');
   },
@@ -115,13 +133,13 @@ function toast(text) {
 }
 
 function drawLobby() {
-  const host = room.host === me, n = room.players.filter(p => p.online).length;
+  const host = room.host === me, n = room.players.length;
   $('roomCode').textContent = code;
   $('count').textContent = `${room.players.length} / ${MAX_PLAYERS}`;
   $('members').replaceChildren(
     ...room.players.map(p => {
-      const li = row('li', '', [['span', 'name', p.name], ['span', 'tag', [p.id === me && '나', p.id === room.host && '방장', p.bot, !p.online && '연결 끊김'].filter(Boolean).join(', ')]]);
-      if (p.bot && host) {
+      const li = row('li', '', [['span', 'name', p.name], ['span', 'tag', [p.id === me && '나', p.id === room.host && '방장', p.bot, !p.online && '자리 비움'].filter(Boolean).join(', ')]]);
+      if (host && (p.bot || !p.online)) {
         const x = row('button', 'x', []);
         x.textContent = '빼기';
         x.setAttribute('aria-label', `${p.name} 빼기`);
@@ -148,7 +166,7 @@ function drawScores() {
   $('scores').replaceChildren(...list.map(p => {
     const el = row('li', `${p.id === me ? 'me' : ''} ${p.online ? '' : 'off'}`, []);
     el.append(row('div', 'top', [['span', 'name', p.name], ['span', 'pts', p.score]]));
-    const tag = !p.online ? '연결 끊김' : game.mode === 'race' && p.done ? WHY[p.done] : '';
+    const tag = !p.online ? '자리 비움' : game.mode === 'race' && p.done ? WHY[p.done] : '';
     el.append(row('span', 'tag', [['span', '', tag]]));
     if (!tag) el.lastChild.remove();
     if (game.mode === 'race' && p.id !== me && game.boards[p.id]) {
@@ -323,7 +341,8 @@ toggles();
 $('name').value = localStorage.ctName ?? '';
 const invited = new URLSearchParams(location.search).get('room')?.toUpperCase();
 $('code').value = invited ?? '';
-const seat = saved();
-if (seat && (!invited || invited === seat.code)) net.enter({ t: 'join', resume: true, ...seat });
+const mine = saved();
+const seat = mine && (!invited || invited === mine.code) ? mine : await reopened(invited);
+if (seat) net.enter({ t: 'join', resume: true, ...seat });
 else show('home');
 requestAnimationFrame(tick);

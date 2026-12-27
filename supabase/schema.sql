@@ -161,7 +161,7 @@ create function ct.start_game(c text) returns jsonb
 language plpgsql set search_path = '' as $$
 declare b smallint[] := ct.make_board(); go bigint; out jsonb; r ct.rooms;
 begin
-  delete from ct.players where room = c and not online;
+  -- 자리를 비운 사람도 빼지 않는다. 돌아오면 그대로 이어서 한다.
   go := ct.ms() + ct.countdown();
   update ct.rooms set state = 'play', go_at = go, board = b, removed = '[]', last_end = null where code = c returning * into r;
   update ct.players set score = 0, last_at = 0, done = null, stun_until = 0, end_at = go + ct.duration(),
@@ -212,7 +212,7 @@ begin
   return ct.emit(c, jsonb_build_object('t', 'miss', 'p', pid, 'i', i, 'endAt', p.end_at)) || ct.check_game(c);
 end $$;
 
--- 소식이 끊긴 사람을 표시하고, 대기실에서 3분 넘게 안 돌아오면 내보낸다
+-- 소식이 끊긴 사람을 표시하고, 대기실에서 10분 넘게 안 돌아오면 내보낸다
 create function ct.sweep(c text) returns jsonb
 language plpgsql set search_path = '' as $$
 declare now_ms bigint := ct.ms(); out jsonb := '[]'; pid int;
@@ -220,7 +220,7 @@ begin
   update ct.players set online = false where room = c and bot is null and online and seen < now_ms - 15000;
   if found then out := ct.sync_room(c); end if;
   if exists (select 1 from ct.rooms where code = c and state = 'lobby') then
-    for pid in select id from ct.players where room = c and bot is null and seen < now_ms - 180000 loop
+    for pid in select id from ct.players where room = c and bot is null and seen < now_ms - 600000 loop
       out := out || ct.drop_player(c, pid);
     end loop;
   end if;
@@ -236,7 +236,7 @@ declare
   now_ms bigint := ct.ms(); r ct.rooms; p ct.players; ev jsonb := '[]'; nm text; n int; reply jsonb := '{}';
 begin
   if t = 'create' then
-    delete from ct.rooms where touched < now_ms - 600000;
+    delete from ct.rooms where touched < now_ms - 3600000;
     if (select count(*) from ct.rooms) >= 300 then
       return jsonb_build_object('now', now_ms, 'error', '지금은 방을 더 만들 수 없어요.', 'gone', true);
     end if;
@@ -295,10 +295,10 @@ begin
       insert into ct.players (room, id, name, bot, seen) values (c, r.next_id, '컴퓨터 ' || n, m ->> 'level', now_ms);
       update ct.rooms set next_id = next_id + 1 where code = c;
       ev := ev || ct.sync_room(c);
-    elsif t = 'removeBot' and exists (select 1 from ct.players where room = c and id = (m ->> 'id')::int and bot is not null) then
+    elsif t = 'removeBot' and exists (select 1 from ct.players where room = c and id = (m ->> 'id')::int and (bot is not null or not online)) then
       ev := ev || ct.drop_player(c, (m ->> 'id')::int);
     elsif t = 'start' then
-      if (select count(*) from ct.players where room = c and online) < 2 then
+      if (select count(*) from ct.players where room = c) < 2 then
         reply := jsonb_build_object('error', '2명 이상 모여야 시작할 수 있어요.');
       else ev := ev || ct.start_game(c); end if;
     end if;

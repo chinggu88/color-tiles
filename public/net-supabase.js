@@ -7,7 +7,7 @@ const TICK = 4000;
 export function createNet({ url, key, on, seat, toast, goHome, view }) {
   const supa = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   let me = null; // { code, token, id }
-  let channel, ticker, gapTimer, endTimer, failedAt = 0;
+  let channel, topic, ticker, gapTimer, endTimer, hiddenAt = 0;
   let version = 0, waiting = new Map(), offset = 0, bestTrip = Infinity;
   let queue = Promise.resolve();
   const busy = new Set(); // 응답을 기다리는 칸. 두 번 눌러 벌칙을 받지 않게 한다
@@ -17,7 +17,7 @@ export function createNet({ url, key, on, seat, toast, goHome, view }) {
 
   async function call(m) {
     const sent = Date.now();
-    const { data, error } = await supa.rpc('ct', { m: { ...me, ...m } });
+    const { data, error } = await supa.rpc('ct', { m: { ...me, ...m } }).abortSignal(AbortSignal.timeout(8000));
     if (error) throw error;
     const trip = Date.now() - sent;
     if (trip < bestTrip) { bestTrip = trip; offset = data.now + trip / 2 - Date.now(); }
@@ -27,13 +27,11 @@ export function createNet({ url, key, on, seat, toast, goHome, view }) {
   async function ask(m) {
     const who = me;
     let r;
-    try { r = await call(m); failedAt = 0; } catch (e) {
+    try { r = await call(m); } catch (e) {
       console.warn(e);
       if (who !== me) return;
-      failedAt ||= Date.now();
       if (!me) toast('서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
-      else if (Date.now() - failedAt > 60_000) { reset(); goHome(); toast('연결이 끊겼어요.'); }
-      else toast('다시 연결하는 중이에요.');
+      else if (!document.hidden) toast('다시 연결하는 중이에요.'); // 자리는 지키고 4초마다 다시 시도한다
       return;
     }
     if (who !== me) return; // 그사이 방을 나갔다
@@ -78,14 +76,31 @@ export function createNet({ url, key, on, seat, toast, goHome, view }) {
     endTimer = setTimeout(() => ask({ t: 'tick' }), Math.max(0, left(at)) + 150);
   }
 
+  function listen() {
+    channel = supa.channel(topic)
+      .on('broadcast', { event: 'm' }, ({ payload }) => receive(payload))
+      .subscribe(status => { if (status === 'SUBSCRIBED') ask({ t: 'sync' }); });
+  }
+
+  // 휴대폰은 다른 앱으로 가면 연결을 끊는다. 돌아오면 바로 알리고 채널을 새로 연다.
+  async function comeBack() {
+    if (!me) return;
+    const who = me, away = Date.now() - hiddenAt;
+    ask({ t: 'sync' });
+    if (away < 5000 && channel?.state === 'joined') return;
+    const old = channel;
+    channel = null;
+    if (old) await supa.removeChannel(old).catch(() => {});
+    if (who === me && !channel) listen();
+  }
+
   function seated(r) {
     if (!me) {
       me = { code: r.code, token: r.token, id: r.id };
       on.joined({ id: r.id, code: r.code, token: r.token });
       // 채널이 붙기 전의 소식은 놓치므로, 붙은 뒤에 상태를 다시 받는다
-      channel = supa.channel(r.topic)
-        .on('broadcast', { event: 'm' }, ({ payload }) => receive(payload))
-        .subscribe(status => { if (status === 'SUBSCRIBED') ask({ t: 'sync' }); });
+      topic = r.topic;
+      listen();
       ticker = setInterval(() => ask({ t: 'tick' }), TICK);
     }
     const s = r.state, playing = !!view().game;
@@ -102,7 +117,7 @@ export function createNet({ url, key, on, seat, toast, goHome, view }) {
     if (channel) supa.removeChannel(channel);
     clearInterval(ticker); clearTimeout(gapTimer); clearTimeout(endTimer);
     bots.forEach(clearTimeout); bots.clear(); busy.clear(); waiting.clear();
-    me = channel = null; version = 0; failedAt = 0; queue = Promise.resolve();
+    me = channel = null; version = 0; queue = Promise.resolve();
   }
 
   // ── 컴퓨터 상대: 접속 중인 사람 중 번호가 가장 앞선 쪽이 대신 눌러 준다 ──
@@ -127,7 +142,8 @@ export function createNet({ url, key, on, seat, toast, goHome, view }) {
     }, wait));
   }
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && me) ask({ t: 'sync' }); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else comeBack(); });
+  addEventListener('online', comeBack);
 
   return {
     link: code => `${location.origin}${location.pathname}?room=${code}`,

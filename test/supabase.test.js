@@ -119,3 +119,24 @@ test('시간 종료, 끊김 표시, 복귀, 방장 넘기기, 방 삭제', async
   await b.send({ t: 'leave' });
   assert.equal((await db.query('select * from ct.rooms')).rows.length, 0);
 });
+
+test('자리를 비운 사이 시작해도 빠지지 않고, 돌아오면 이어서 한다', async () => {
+  const { db, call } = await openDb(FAST);
+  const [a, b, c] = await fill(call, 3);
+  await db.exec(`update ct.players set seen = ct.ms() - 20000 where id = 2`);
+  assert.equal(pick(await a.send({ t: 'tick' }), 'room').players[1].online, false);
+  const s = await a.send({ t: 'start' });
+  assert.equal(pick(s, 'room').players.length, 3);
+  const back = await b.send({ t: 'sync' });
+  assert.equal(back.state.start.boards.all.length, 345);
+  assert.ok(pick(await b.send({ t: 'click', i: firstMove(back.state.start.boards.all) }), 'hit'));
+  assert.equal((await c.send({ t: 'sync' })).state.room.players[1].online, true);
+});
+
+test('방장은 자리를 비운 사람만 뺄 수 있다', async () => {
+  const { db, call } = await openDb();
+  const [a, b] = await fill(call, 2);
+  assert.deepEqual((await a.send({ t: 'removeBot', id: b.id })).events, []);
+  await db.exec('update ct.players set online = false where id = 2');
+  assert.equal(pick(await a.send({ t: 'removeBot', id: b.id }), 'room').players.length, 1);
+});

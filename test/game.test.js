@@ -197,3 +197,14 @@ test('혼자서 컴퓨터와 한 판: 추가, 빼기, 정원, 득점, 방 정리
     assert.equal(s.server.rooms.size, 0);
   }
 });
+
+test('자리를 비운 사이 시작해도 돌아오면 이어서 한다', async t => {
+  const s = await setup(t);
+  const [a, b] = await fill(s, 2);
+  b.ws.close();
+  await a.wait('room', m => m.players.some(p => !p.online));
+  a.send({ t: 'start' });
+  await a.wait('start');
+  const b2 = await s.open({ t: 'join', resume: true, code: b.me.code, token: b.me.token });
+  assert.equal((await b2.wait('start')).boards.all.length, 345);
+});

@@ -6,7 +6,7 @@ import {
 } from './public/rules.js';
 
 const LATE_GRACE = 500;    // 한 보드에서 간발의 차로 빼앗긴 클릭은 벌점 없음
-const LOBBY_GRACE = 8_000; // 대기실에서 새로고침할 시간
+const LOBBY_GRACE = 600_000; // 대기실에서 자리를 비워도 되는 시간
 
 const DUMMY = { send() {}, close() {} };
 
@@ -40,7 +40,7 @@ export class Room {
   }
 
   removeBot(p, id) {
-    const bot = this.players.find(q => q.bot && q.id === id);
+    const bot = this.players.find(q => (q.bot || !q.conn) && q.id === id);
     if (bot && p.id === this.host && this.state === 'lobby') this.remove(bot);
   }
 
@@ -78,8 +78,13 @@ export class Room {
   disconnect(p, conn) {
     if (p.conn !== conn) return; // 이미 새 연결로 돌아옴
     p.conn = null;
-    if (this.state === 'lobby') p.dropTimer = setTimeout(() => this.remove(p), LOBBY_GRACE).unref();
+    if (this.state === 'lobby') this.dropLater(p);
     this.sync();
+  }
+
+  dropLater(p) {
+    clearTimeout(p.dropTimer);
+    p.dropTimer = setTimeout(() => this.remove(p), LOBBY_GRACE).unref();
   }
 
   remove(p) {
@@ -108,11 +113,11 @@ export class Room {
 
   start(p) {
     if (p.id !== this.host || this.state !== 'lobby') return;
-    if (this.players.filter(q => q.conn).length < MIN_PLAYERS) {
+    if (this.players.length < MIN_PLAYERS) {
       p.conn.send({ t: 'error', text: `${MIN_PLAYERS}명 이상 모여야 시작할 수 있어요.` });
       return;
     }
-    for (const q of this.players) if (!q.conn) this.remove(q);
+    for (const q of this.players) clearTimeout(q.dropTimer); // 자리를 비운 사람도 돌아오면 이어서 한다
     const board = this.newBoard();
     this.state = 'play';
     this.goAt = Date.now() + this.countdown;
@@ -123,7 +128,7 @@ export class Room {
       q.board = this.mode === 'shared' ? board : board.slice();
     }
     this.sync();
-    for (const q of this.players) q.conn.send(this.snapshot(q));
+    for (const q of this.players) q.conn?.send(this.snapshot(q));
     this.arm();
     for (const q of this.players) if (q.bot) this.playBot(q);
   }
@@ -200,8 +205,8 @@ export class Room {
     // 점수가 같으면 그 점수에 먼저 도달한 사람이 앞선다
     const sorted = [...this.players].sort((a, b) => b.score - a.score || a.lastAt - b.lastAt);
     this.cast({ t: 'end', mode: this.mode, ranks: sorted.map(p => ({ id: p.id, name: p.name, score: p.score, why: p.done })) });
-    for (const p of [...this.players]) if (!p.conn) this.remove(p);
-    if (this.players.length) this.sync();
+    for (const p of this.players) if (!p.conn) this.dropLater(p);
+    this.sync();
   }
 
   // ── 전송 ──
