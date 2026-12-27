@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>컬러타일 대전</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'><path fill='%23e23b3b' d='M0 0h1v1H0z'/><path fill='%232f62d9' d='M1 1h1v1H1z'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>컬러타일 대전</h1>
+  <div class="tools">
+    <button id="marks" class="quiet" aria-pressed="false">문양 표시</button>
+    <button id="sound" class="quiet" aria-pressed="true">소리</button>
+    <button id="leave" class="quiet" hidden>나가기</button>
+  </div>
+</header>
+
+<main>
+  <section id="home" class="card" hidden>
+    <canvas id="demo" aria-hidden="true"></canvas>
+    <p class="lead">빈 칸을 누르면 상하좌우에서 처음 만나는 타일 중 <b>같은 색</b>이 사라집니다. 2명부터 6명까지 같이 합니다.</p>
+    <label for="name">이름</label>
+    <input id="name" maxlength="10" autocomplete="nickname" placeholder="10자까지">
+    <button id="create" class="main">방 만들기</button>
+    <form id="joinForm">
+      <label for="code">받은 방 코드</label>
+      <div class="row">
+        <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5글자">
+        <button>참가</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="lobby" class="card" hidden>
+    <div class="codeRow">
+      <div><span class="label">방 코드</span><strong id="roomCode"></strong></div>
+      <button id="copy">초대 링크 복사</button>
+    </div>
+    <h2>참가자 <span id="count"></span></h2>
+    <ol id="members"></ol>
+    <div id="bots" class="row">
+      <select id="level" aria-label="컴퓨터 실력"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select>
+      <button id="addBot">컴퓨터 상대 추가</button>
+    </div>
+    <fieldset id="modes">
+      <legend>게임 방식</legend>
+      <label><input type="radio" name="mode" value="shared"><span><b>한 보드 쟁탈전</b>모두 같은 보드에서 먼저 지우는 사람이 점수를 가져갑니다. 빗나가면 3초 동안 멈춥니다.</span></label>
+      <label><input type="radio" name="mode" value="race"><span><b>각자 보드 대결</b>똑같은 배치를 각자 풉니다. 빗나가면 내 시간이 10초 줄어듭니다.</span></label>
+    </fieldset>
+    <button id="start" class="main"></button>
+  </section>
+
+  <section id="game" hidden>
+    <div class="field">
+      <div class="clock"><div id="bar"></div><span id="time">2:00</span></div>
+      <div id="stage"><canvas id="board" aria-label="게임 보드"></canvas><div id="veil" role="status"></div></div>
+    </div>
+    <ol id="scores"></ol>
+  </section>
+</main>
+
+<dialog id="result">
+  <h2 id="resultTitle"></h2>
+  <ol id="ranks"></ol>
+  <button id="again" class="main">한 판 더</button>
+  <button id="toLobby">대기실로</button>
+</dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="client.js"></script>
+</body>
+</html>
