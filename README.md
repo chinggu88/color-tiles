@@ -17,7 +17,7 @@ Node.js 22 이상이면 된다. 설치할 패키지는 없다.
 3. `public/config.js`에 Project URL과 Publishable key를 넣는다. Secret key와 데이터베이스 비밀번호는 넣지 않는다.
 4. 깃허브 저장소에 올리고 Settings > Pages의 Source를 GitHub Actions로 바꾼다.
 
-`config.js`를 비워 두면 `server.js`로, 채우면 슈파베이스로 게임한다. 무료 프로젝트는 1주일 동안 쓰지 않으면 멈추므로 대시보드에서 다시 켜야 한다.
+`config.js`를 비워 두면 `server.js`로, 채우면 슈파베이스로 게임한다. 무료 프로젝트는 1주일 동안 사용이 너무 적으면 멈추므로 `.github/workflows/keepalive.yml`이 매일 요청을 보낸다. 그래도 멈추면 대시보드에서 다시 켠다. 저장소에 60일 동안 변화가 없으면 깃허브가 이 예약을 끄므로 Actions 탭에서 다시 켜야 한다.
 
 ## 컴퓨터 상대
 
